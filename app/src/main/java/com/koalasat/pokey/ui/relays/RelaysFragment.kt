@@ -3,8 +3,6 @@ package com.koalasat.pokey.ui.relays
 import android.app.AlertDialog
 import android.content.DialogInterface
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
@@ -68,25 +66,26 @@ class RelaysFragment : Fragment() {
             }
         }
 
-        EncryptedStorage.inboxPubKey.observeForever {
-            CoroutineScope(Dispatchers.IO).launch {
-                val dao = AppDatabase.getDatabase(requireContext(), "common").applicationDao()
-                val user = dao.getUser(EncryptedStorage.inboxPubKey.value.toString())
+        EncryptedStorage.inboxPubKey.observe(viewLifecycleOwner) { pubKey ->
+            val appContext = context?.applicationContext ?: return@observe
+            viewLifecycleOwner.lifecycleScope.launch {
+                val user = withContext(Dispatchers.IO) {
+                    val dao = AppDatabase.getDatabase(appContext, "common").applicationDao()
+                    dao.getUser(pubKey.toString())
+                }
+                val currentBinding = _binding ?: return@launch
                 if (user != null) {
-                    val handler = Handler(Looper.getMainLooper())
-                    handler.post {
-                        if (user.signer != 1) {
-                            binding.publishPublicRelay.visibility = View.GONE
-                            binding.publishPrivateRelay.visibility = View.GONE
-                        } else {
-                            binding.publishPublicRelay.visibility = View.VISIBLE
-                            binding.publishPrivateRelay.visibility = View.VISIBLE
-                        }
-                        binding.activeAccount.text = if (user.name?.isNotEmpty() == true) {
-                            user.name
-                        } else {
-                            Hex.decode(user.hexPub).toNpub().substring(0, 10) + "..."
-                        }
+                    if (user.signer != 1) {
+                        currentBinding.publishPublicRelay.visibility = View.GONE
+                        currentBinding.publishPrivateRelay.visibility = View.GONE
+                    } else {
+                        currentBinding.publishPublicRelay.visibility = View.VISIBLE
+                        currentBinding.publishPrivateRelay.visibility = View.VISIBLE
+                    }
+                    currentBinding.activeAccount.text = if (user.name?.isNotEmpty() == true) {
+                        user.name
+                    } else {
+                        Hex.decode(user.hexPub).toNpub().substring(0, 10) + "..."
                     }
                 }
             }
